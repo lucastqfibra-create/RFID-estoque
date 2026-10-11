@@ -43,7 +43,7 @@ const playSound = (type = 'success') => {
 
 export default function CadastroRFID() {
   const [catalogoProdutos, setCatalogoProdutos] = useState([])
-  const [produtoSelecionado, setProdutoSelecionado] = useState('')
+  const [produtoSelecionadoNome, setProdutoSelecionadoNome] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [tagsCapturadas, setTagsCapturadas] = useState([])
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -55,7 +55,6 @@ export default function CadastroRFID() {
     if (inputRef.current) inputRef.current.focus()
   }
 
-  // Carrega catálogo dinâmico da planilha
   useEffect(() => {
     focarInput()
     const carregar = async () => {
@@ -74,7 +73,7 @@ export default function CadastroRFID() {
     const epc = (epcBruto || '').trim().toUpperCase()
     if (!epc) return
 
-    if (!produtoSelecionado) {
+    if (!produtoSelecionadoNome) {
       playSound('error')
       setFeedback({
         type: 'error',
@@ -103,7 +102,6 @@ export default function CadastroRFID() {
     focarInput()
   }
 
-  // Auto-Burst para leitor sem Enter
   useEffect(() => {
     if (!tagInput.trim()) return
     const timer = setTimeout(() => {
@@ -112,7 +110,7 @@ export default function CadastroRFID() {
       }
     }, 150)
     return () => clearTimeout(timer)
-  }, [tagInput, produtoSelecionado, tagsCapturadas])
+  }, [tagInput, produtoSelecionadoNome, tagsCapturadas])
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -132,7 +130,7 @@ export default function CadastroRFID() {
   }
 
   const handleSalvarLote = async () => {
-    if (!produtoSelecionado) {
+    if (!produtoSelecionadoNome) {
       setFeedback({ type: 'error', message: 'Selecione um produto.' })
       return
     }
@@ -142,7 +140,13 @@ export default function CadastroRFID() {
       return
     }
 
-    const produto = catalogoProdutos.find((p) => p.id === produtoSelecionado)
+    // Busca pelo nome exato (ex: Tanque 0.60 x 0.60 - Bege)
+    const produto = catalogoProdutos.find((p) => p.nome === produtoSelecionadoNome)
+
+    if (!produto) {
+      setFeedback({ type: 'error', message: 'Produto selecionado inválido.' })
+      return
+    }
 
     setIsSubmitting(true)
     setFeedback(null)
@@ -188,7 +192,7 @@ export default function CadastroRFID() {
             Cadastro de Tags em Lote
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Selecione o produto e passe a pistola RFID continuamente sobre os tanques.
+            Selecione o modelo e passe a pistola RFID continuamente sobre os tanques.
           </p>
         </div>
 
@@ -209,9 +213,9 @@ export default function CadastroRFID() {
             1. Selecione o Produto que Receberá as Tags
           </label>
           <select
-            value={produtoSelecionado}
+            value={produtoSelecionadoNome}
             onChange={(e) => {
-              setProdutoSelecionado(e.target.value)
+              setProdutoSelecionadoNome(e.target.value)
               focarInput()
             }}
             disabled={isSubmitting}
@@ -219,7 +223,7 @@ export default function CadastroRFID() {
           >
             <option value="">-- Escolha o modelo da peça --</option>
             {catalogoProdutos.map((prod) => (
-              <option key={prod.id} value={prod.id}>
+              <option key={prod.nome} value={prod.nome}>
                 {prod.nome} ({prod.id})
               </option>
             ))}
@@ -238,16 +242,16 @@ export default function CadastroRFID() {
             onKeyDown={handleKeyDown}
             onBlur={focarInput}
             placeholder={
-              produtoSelecionado
+              produtoSelecionadoNome
                 ? 'Pronto! Aponte a pistola e puxe o gatilho...'
                 : 'Selecione um produto acima primeiro'
             }
-            disabled={!produtoSelecionado || isSubmitting}
+            disabled={!produtoSelecionadoNome || isSubmitting}
             autoComplete="off"
             className="w-full bg-transparent border-none text-emerald-400 font-mono focus:outline-none placeholder:text-slate-500 text-sm tracking-wider uppercase disabled:opacity-40"
           />
         </div>
-        {produtoSelecionado && (
+        {produtoSelecionadoNome && (
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
         )}
       </div>
@@ -306,8 +310,7 @@ export default function CadastroRFID() {
                   <div>
                     <p className="text-sm font-mono font-bold text-slate-800">{epc}</p>
                     <p className="text-xs text-slate-400">
-                      Será associado a:{' '}
-                      {catalogoProdutos.find((p) => p.id === produtoSelecionado)?.nome}
+                      Será associado a: {produtoSelecionadoNome}
                     </p>
                   </div>
                 </div>
