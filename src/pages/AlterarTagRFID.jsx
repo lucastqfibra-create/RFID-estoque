@@ -16,6 +16,8 @@ const API_URL =
   import.meta.env.VITE_API_URL ||
   'https://script.google.com/macros/s/AKfycbwkbWuN9jyanZ05_icbMl3SnYoS4TKawnPtSz6lsYNoZnWXwJv6MMuZ4a1jdX1b5doC/exec'
 
+const gerarChaveProduto = (prod) => `${prod.id}||${prod.nome}`
+
 const playSound = (type = 'success') => {
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext
@@ -46,7 +48,7 @@ const playSound = (type = 'success') => {
 export default function AlterarTagRFID() {
   const [catalogoProdutos, setCatalogoProdutos] = useState([])
   const [bancoEstoque, setBancoEstoque] = useState([])
-  const [novoProdutoId, setNovoProdutoId] = useState('')
+  const [novoProdutoChave, setNovoProdutoChave] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [tagsParaAlterar, setTagsParaAlterar] = useState([]) // Array de objetos { epc, produtoAtualNome, produtoAtualId }
   const [carregando, setCarregando] = useState(true)
@@ -58,6 +60,11 @@ export default function AlterarTagRFID() {
   const focarInput = () => {
     if (inputRef.current) inputRef.current.focus()
   }
+
+  const novoProdutoObj = useMemo(
+    () => catalogoProdutos.find((p) => gerarChaveProduto(p) === novoProdutoChave) || null,
+    [catalogoProdutos, novoProdutoChave],
+  )
 
   const carregarDadosIniciais = async () => {
     setCarregando(true)
@@ -102,7 +109,7 @@ export default function AlterarTagRFID() {
     const epc = (epcBruto || '').trim().toUpperCase()
     if (!epc) return
 
-    if (!novoProdutoId) {
+    if (!novoProdutoObj) {
       playSound('error')
       setFeedback({
         type: 'error',
@@ -126,8 +133,13 @@ export default function AlterarTagRFID() {
       return
     }
 
-    // Verifica se já está cadastrada no mesmo produto
-    if (itemEstoque.produtoId === novoProdutoId) {
+    // Verifica se já está cadastrada exatamente no mesmo produto e cor
+    const mesmoId = String(itemEstoque.produtoId) === String(novoProdutoObj.id)
+    const mesmoNome =
+      (itemEstoque.produtoNome || '').trim().toUpperCase() ===
+      (novoProdutoObj.nome || '').trim().toUpperCase()
+
+    if (mesmoId && mesmoNome) {
       playSound('error')
       setFeedback({
         type: 'warning',
@@ -175,7 +187,7 @@ export default function AlterarTagRFID() {
       }
     }, 150)
     return () => clearTimeout(timer)
-  }, [tagInput, novoProdutoId, tagsParaAlterar])
+  }, [tagInput, novoProdutoObj, tagsParaAlterar])
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -195,7 +207,7 @@ export default function AlterarTagRFID() {
   }
 
   const handleConfirmarReclassificacao = async () => {
-    if (!novoProdutoId) {
+    if (!novoProdutoObj) {
       setFeedback({ type: 'error', message: 'Selecione o novo produto de destino.' })
       return
     }
@@ -205,11 +217,9 @@ export default function AlterarTagRFID() {
       return
     }
 
-    const novoProduto = catalogoProdutos.find((p) => p.id === novoProdutoId)
-
     if (
       !window.confirm(
-        `Confirma reclassificar ${tagsParaAlterar.length} peças para "${novoProduto.nome}"?`,
+        `Confirma reclassificar ${tagsParaAlterar.length} peças para "${novoProdutoObj.nome}"?`,
       )
     ) {
       return
@@ -222,8 +232,8 @@ export default function AlterarTagRFID() {
       const payload = {
         action: 'alterar_tags_lote',
         epcs: tagsParaAlterar.map((t) => t.epc),
-        novoProdutoId: novoProduto.id,
-        novoProdutoNome: novoProduto.nome,
+        novoProdutoId: novoProdutoObj.id,
+        novoProdutoNome: novoProdutoObj.nome,
         timestamp: new Date().toISOString(),
       }
 
@@ -239,7 +249,6 @@ export default function AlterarTagRFID() {
       if (data.status === 'success') {
         setFeedback({ type: 'success', message: data.message })
         setTagsParaAlterar([])
-        // Recarrega banco atualizado
         await carregarDadosIniciais()
       } else {
         throw new Error(data.message || 'Falha ao reclassificar lote.')
@@ -251,8 +260,6 @@ export default function AlterarTagRFID() {
       focarInput()
     }
   }
-
-  const novoProdutoObj = catalogoProdutos.find((p) => p.id === novoProdutoId)
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-12">
@@ -305,20 +312,23 @@ export default function AlterarTagRFID() {
           1. Selecione o Novo Modelo de Destino
         </label>
         <select
-          value={novoProdutoId}
+          value={novoProdutoChave}
           onChange={(e) => {
-            setNovoProdutoId(e.target.value)
-            focarInput()
+            setNovoProdutoChave(e.target.value)
+            setTimeout(focarInput, 50)
           }}
           disabled={salvando}
           className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none"
         >
           <option value="">-- Escolha o novo produto para onde as tags irão --</option>
-          {catalogoProdutos.map((prod) => (
-            <option key={prod.id} value={prod.id}>
-              {prod.nome} ({prod.id})
-            </option>
-          ))}
+          {catalogoProdutos.map((prod, idx) => {
+            const chave = gerarChaveProduto(prod)
+            return (
+              <option key={`${chave}-${idx}`} value={chave}>
+                {prod.nome} ({prod.id})
+              </option>
+            )
+          })}
         </select>
       </div>
 
@@ -332,18 +342,17 @@ export default function AlterarTagRFID() {
             value={tagInput}
             onChange={(e) => setTagInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            onBlur={focarInput}
             placeholder={
-              novoProdutoId
+              novoProdutoObj
                 ? 'Pronto! Aponte a pistola RFD8500 e aperte o gatilho...'
                 : 'Selecione o novo produto acima primeiro'
             }
-            disabled={!novoProdutoId || salvando || carregando}
+            disabled={!novoProdutoObj || salvando || carregando}
             autoComplete="off"
             className="w-full bg-transparent border-none text-amber-400 font-mono focus:outline-none placeholder:text-slate-500 text-sm tracking-wider uppercase disabled:opacity-40"
           />
         </div>
-        {novoProdutoId && (
+        {novoProdutoObj && (
           <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
         )}
       </div>
